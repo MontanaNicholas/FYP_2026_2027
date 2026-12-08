@@ -1,215 +1,243 @@
 
-<script>
-	let roll = $state(0);
-	let isRolling = $state(false);
+<script lang="ts">
+	import { onMount } from 'svelte';
 
-	// Rat's starting position
-	let ratRow = $state(4);
-	let ratCol = $state(0);
+	type Direction = 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
 
-	// Key's position
-	const keyRow = 1;
-	const keyCol = 3;
+	let gameRoom: HTMLDivElement;
+	let ratX = $state(50);
+	let ratY = $state(70);
+	let direction = $state<Direction>('FRONT');
 
-	let keyCollected = $state(false);
+	let hasKey = $state(false);
+	let fridgeUnlocked = $state(false);
+	let message = $state('Find the key to unlock the fridge!');
 
-	let message = $state('Roll the dice to begin!');
+	// Position of the key on the floor
+	const keyX = 65;
+	const keyY = 75;
 
-	// Roll the dice
-	function rollDice() {
-		if (isRolling || roll > 0 || keyCollected) return;
+	const speed = 230;
+	const keys = new Set<string>();
 
-		isRolling = true;
+	const ratImages: Record<Direction, string> = {
+		FRONT: '/images/RAT_FRONT.png',
+		BACK: '/images/RAT_BACK.png',
+		LEFT: '/images/RAT_LEFT.png',
+		RIGHT: '/images/RAT_RIGHT.png'
+	};
 
-		setTimeout(() => {
-			roll = Math.floor(Math.random() * 6) + 1;
-			isRolling = false;
-			message = `You rolled a ${roll}! Choose a highlighted tile.`;
-		}, 700);
-	}
+	onMount(() => {
+		let animationFrame = 0;
+		let lastTime = 0;
 
-	// Check whether a tile is within movement range
-	/** @param {number} row @param {number} col */
-	function isReachable(row, col) {
-		const distance =
-			Math.abs(row - ratRow) + Math.abs(col - ratCol);
+		function handleKeyDown(event: KeyboardEvent) {
+			const key = event.key.toLowerCase();
 
-		return roll > 0 && distance > 0 && distance <= roll;
-	}
-
-	// Move the Rat to a selected tile
-	/** @param {number} row @param {number} col */
-	function moveRat(row, col) {
-		if (!isReachable(row, col)) return;
-
-		ratRow = row;
-		ratCol = col;
-
-		// Check if the Rat has found the key
-		if (ratRow === keyRow && ratCol === keyCol) {
-			keyCollected = true;
-			message = 'You found the key! Now get to the fridge!';
-		} else {
-			message = 'Move complete! Roll the dice for your next turn.';
+			if (
+				[
+					'w', 'a', 's', 'd',
+					'arrowup', 'arrowdown',
+					'arrowleft', 'arrowright'
+				].includes(key)
+			) {
+				event.preventDefault();
+				keys.add(key);
+			}
 		}
 
-		// Reset the dice for the next turn
-		roll = 0;
-	}
+		function handleKeyUp(event: KeyboardEvent) {
+			keys.delete(event.key.toLowerCase());
+		}
+
+		function moveRat(time: number) {
+			if (!gameRoom) {
+				animationFrame = requestAnimationFrame(moveRat);
+				return;
+			}
+
+			const delta = lastTime
+				? Math.min((time - lastTime) / 1000, 0.05)
+				: 0;
+
+			lastTime = time;
+
+			const roomWidth = gameRoom.clientWidth;
+			const roomHeight = gameRoom.clientHeight;
+
+			let dx = 0;
+			let dy = 0;
+
+			if (keys.has('w') || keys.has('arrowup')) dy -= 1;
+			if (keys.has('s') || keys.has('arrowdown')) dy += 1;
+			if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+			if (keys.has('d') || keys.has('arrowright')) dx += 1;
+
+			if (dx !== 0 || dy !== 0) {
+				const length = Math.sqrt(dx * dx + dy * dy);
+				dx /= length;
+				dy /= length;
+
+				const currentX = (ratX / 100) * roomWidth;
+				const currentY = (ratY / 100) * roomHeight;
+
+				let nextX = currentX + dx * speed * delta;
+				let nextY = currentY + dy * speed * delta;
+
+				const marginX = roomWidth * 0.06;
+				const marginY = roomHeight * 0.10;
+
+				nextX = Math.max(
+					marginX,
+					Math.min(roomWidth - marginX, nextX)
+				);
+
+				nextY = Math.max(
+					marginY,
+					Math.min(roomHeight - marginY, nextY)
+				);
+
+				// Prevent walking into the back counters
+				const counterBlocked = nextY < roomHeight * 0.25;
+
+				// Prevent walking through the fridge
+				const fridgeBlocked =
+    				nextX > roomWidth * 0.22 &&
+    				nextX < roomWidth * 0.37 &&
+    				nextY > roomHeight * 0.12 &&
+    				nextY < roomHeight * 0.40;
+
+				if (!counterBlocked && !fridgeBlocked) {
+					ratX = (nextX / roomWidth) * 100;
+					ratY = (nextY / roomHeight) * 100;
+				}
+
+				if (Math.abs(dx) > Math.abs(dy)) {
+					direction = dx < 0 ? 'LEFT' : 'RIGHT';
+				} else if (dy < 0) {
+					direction = 'BACK';
+				} else if (dy > 0) {
+					direction = 'FRONT';
+				}
+			}
+
+			// Check whether the Rat has reached the key
+			const keyDistance = Math.sqrt(
+				Math.pow(ratX - keyX, 2) +
+				Math.pow(ratY - keyY, 2)
+			);
+
+			if (!hasKey && keyDistance < 6) {
+				hasKey = true;
+				message = 'You found the key! Now unlock the fridge!';
+			}
+
+			// Check whether the Rat has reached the fridge
+			const nearFridge =
+    			ratX > 22 &&
+    			ratX < 37 &&
+    			ratY > 48 &&
+    			ratY < 49;
+
+			if (hasKey && !fridgeUnlocked && nearFridge) {
+				fridgeUnlocked = true;
+				message = 'The fridge is unlocked! You did it!';
+			}
+
+			animationFrame = requestAnimationFrame(moveRat);
+		}
+
+		window.addEventListener('keydown', handleKeyDown);
+		window.addEventListener('keyup', handleKeyUp);
+
+		animationFrame = requestAnimationFrame(moveRat);
+
+		return () => {
+			window.removeEventListener('keydown', handleKeyDown);
+			window.removeEventListener('keyup', handleKeyUp);
+			cancelAnimationFrame(animationFrame);
+			keys.clear();
+		};
+	});
 </script>
 
 <svelte:head>
 	<title>Gameplay | Oh, RATS!</title>
 </svelte:head>
 
-<div class="game-page">
-
+<main class="game-page">
 	<header>
 		<a href="/" class="quit-button">QUIT</a>
-
 		<h1>OH, RATS!</h1>
-		<p class="turn-label">RAT 1'S TURN</p>
+		<p>EXPLORE THE KITCHEN</p>
 	</header>
 
-	<div class="info-bar">
+	<section class="game-information">
 		<div class="info-box">
-			<span>KEY LOCATION</span>
-			<strong>TEST ROOM</strong>
+			<span>OBJECTIVE</span>
+			<strong>FIND THE KEY AND UNLOCK THE FRIDGE</strong>
 		</div>
 
 		<div class="info-box">
-			<span>OBJECTIVE</span>
-			<strong>{keyCollected ? 'KEY FOUND!' : 'FIND THE KEY'}</strong>
+			<span>CONTROLS</span>
+			<strong>W A S D / ARROW KEYS</strong>
+		</div>
+	</section>
+
+	<div class="status-message">
+		{message}
+	</div>
+
+	<div class="room-wrapper">
+		<div class="game-room" bind:this={gameRoom}>
+			<img
+				src="/images/KITCHEN_FLOOR.png"
+				alt=""
+				class="floor-image"
+			/>
+
+			<img
+				src="/images/COUNTERS_TOP.png"
+				alt="Kitchen counters"
+				class="counters-image"
+			/>
+
+			<img
+				src="/images/FRIDGE.png"
+				alt="Kitchen fridge"
+				class="fridge-image"
+			/>
+
+			{#if !fridgeUnlocked}
+				<img
+					src="/images/LOCK.png"
+					alt="Locked fridge"
+					class="lock-image"
+				/>
+			{/if}
+
+			{#if !hasKey}
+				<img
+					src="/images/KEY_TESTER.png"
+					alt="Key to collect"
+					class="key-image"
+				/>
+			{/if}
+
+			<img
+				src={ratImages[direction]}
+				alt="Player controlled Rat"
+				class="rat-sprite"
+				style:left="{ratX}%"
+				style:top="{ratY}%"
+			/>
 		</div>
 	</div>
 
-	<main>
-		<div class="game-layout">
-
-			<!-- BOARD AREA -->
-			<div class="board-area">
-				<h2>THE ROOM</h2>
-
-				<p class="message">{message}</p>
-
-				<!-- 5 x 5 game board -->
-				<div class="board">
-
-					{#each Array.from({ length: 25 }, (_, i) => i) as tile}
-						{@const row = Math.floor(tile / 5)}
-						{@const col = tile % 5}
-						{@const isRat = ratRow === row && ratCol === col}
-						{@const isKey = keyRow === row && keyCol === col && !keyCollected}
-						{@const canMove = isReachable(row, col)}
-
-						<button
-							class="tile"
-							class:reachable={canMove}
-							class:rat-tile={isRat}
-							class:key-tile={isKey}
-							disabled={!canMove}
-							onclick={() => moveRat(row, col)}
-							aria-label={`Tile ${row + 1}, ${col + 1}`}
-						>
-							{#if isRat}
-								<img
-									src="/images/RAT_FRONT.png"
-									alt="Rat character"
-									class="rat-sprite"
-								/>
-							{/if}
-
-							{#if isKey}
-								<img
-									src="/images/KEY_TESTER.png"
-									alt="Key"
-									class="key-sprite"
-								/>
-							{/if}
-						</button>
-					{/each}
-
-				</div>
-			</div>
-
-			<!-- DICE AREA -->
-			<section class="dice-section">
-
-				{#if roll === 0}
-					<h2>ROLL THE DICE</h2>
-				{:else}
-					<h2>YOU ROLLED A {roll}!</h2>
-					<p>Choose a highlighted tile to move.</p>
-				{/if}
-
-				<svg
-					viewBox="0 0 120 120"
-					class="dice"
-					class:rolling={isRolling}
-					role="img"
-					aria-label="Dice showing {roll || 1}"
-				>
-					<defs>
-						<linearGradient id="diceColour" x1="0" y1="0" x2="1" y2="1">
-							<stop offset="0%" stop-color="#FFF8E9" />
-							<stop offset="100%" stop-color="#E8D9BD" />
-						</linearGradient>
-					</defs>
-
-					<rect
-						x="10"
-						y="10"
-						width="100"
-						height="100"
-						rx="18"
-						fill="url(#diceColour)"
-						stroke="#B9A98E"
-						stroke-width="2"
-					/>
-
-					{#if roll === 0 || roll === 1 || roll === 3 || roll === 5}
-						<circle cx="60" cy="60" r="7" fill="#49372C" />
-					{/if}
-
-					{#if roll >= 2}
-						<circle cx="36" cy="36" r="7" fill="#49372C" />
-						<circle cx="84" cy="84" r="7" fill="#49372C" />
-					{/if}
-
-					{#if roll === 4 || roll === 5 || roll === 6}
-						<circle cx="84" cy="36" r="7" fill="#49372C" />
-						<circle cx="36" cy="84" r="7" fill="#49372C" />
-					{/if}
-
-					{#if roll === 6}
-						<circle cx="36" cy="60" r="7" fill="#49372C" />
-						<circle cx="84" cy="60" r="7" fill="#49372C" />
-					{/if}
-				</svg>
-
-				<button
-					class="roll-button"
-					onclick={rollDice}
-					disabled={isRolling || roll > 0 || keyCollected}
-				>
-					{#if isRolling}
-						ROLLING...
-					{:else if roll > 0}
-						CHOOSE A TILE
-					{:else}
-						ROLL DICE
-					{/if}
-				</button>
-
-				{#if keyCollected}
-					<p class="success-message">KEY COLLECTED!</p>
-				{/if}
-
-			</section>
-
-		</div>
-	</main>
-</div>
+	<p class="movement-hint">
+		Use W, A, S, D or the arrow keys to move your Rat around!
+	</p>
+</main>
 
 <style>
 	:global(*) {
@@ -218,35 +246,42 @@
 
 	:global(body) {
 		margin: 0;
-		font-family: Arial, sans-serif;
 		background: #3b0936;
 		color: #fff2d7;
+		font-family: Arial, sans-serif;
 	}
 
 	.game-page {
 		min-height: 100vh;
 		width: 100%;
+		padding: 20px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		padding: 20px;
 	}
 
 	header {
+		position: relative;
 		text-align: center;
 		margin-bottom: 20px;
 	}
 
 	header h1 {
+		color: #ffcf59;
 		font-size: 30px;
 		margin: 0 0 5px;
-		color: #ffcf59;
+	}
+
+	header p {
+		font-size: 13px;
+		letter-spacing: 2px;
+		margin: 0;
 	}
 
 	.quit-button {
 		position: absolute;
-		top: 20px;
-		left: 20px;
+		top: 0;
+		right: calc(100% + 30px);
 		padding: 9px 18px;
 		background: #ffcf59;
 		color: #3b0936;
@@ -255,37 +290,27 @@
 		font-size: 13px;
 		font-weight: bold;
 		text-decoration: none;
-		letter-spacing: 1px;
 	}
 
-	.quit-button:hover {
-		background: #ffe39a;
-	}
-
-	.turn-label {
-		font-size: 13px;
-		letter-spacing: 2px;
-		margin: 0;
-	}
-
-	.info-bar {
-		width: 100%;
-		max-width: 500px;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
+	.game-information {
+		display: flex;
+		justify-content: center;
 		gap: 12px;
-		margin-bottom: 25px;
+		width: 100%;
+		max-width: 600px;
+		margin-bottom: 12px;
 	}
 
 	.info-box {
+		flex: 1;
 		background: #572052;
 		border: 2px solid #805080;
 		border-radius: 10px;
-		padding: 12px 5px;
-		text-align: center;
+		padding: 12px;
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
+		text-align: center;
 	}
 
 	.info-box span {
@@ -294,220 +319,144 @@
 	}
 
 	.info-box strong {
-		font-size: 14px;
-	}
-
-	/* Main game layout */
-	main {
-		width: 100%;
-		display: flex;
-		justify-content: center;
-		text-align: center;
-	}
-
-	.game-layout {
-		width: 100%;
-		max-width: 850px;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 40px;
-	}
-
-	.board-area {
-		flex: 0 1 500px;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-	}
-
-	main h2 {
-		font-size: 21px;
-		margin: 0 0 10px;
-	}
-
-	.message {
-		font-size: 14px;
-		margin: 0 0 16px;
-		min-height: 20px;
-	}
-
-	/* Square 5 x 5 board */
-	.board {
-		width: min(100%, 500px);
-		aspect-ratio: 1 / 1;
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		grid-template-rows: repeat(5, minmax(0, 1fr));
-		gap: 6px;
-		padding: 10px;
-		background: #572052;
-		border: 3px solid #e985dc;
-		border-radius: 12px;
-	}
-
-	/* Every tile takes an equal share of the board */
-	.tile {
-		width: 100%;
-		height: 100%;
-		min-width: 0;
-		min-height: 0;
-		padding: 3px;
-		border: 2px solid #c5a8a0;
-		border-radius: 6px;
-		background: #f5e5c9;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		cursor: default;
-	}
-
-	.tile:disabled {
-		opacity: 1;
-	}
-
-	.tile.reachable {
-		background: #ffe5a1;
-		border: 3px solid #ffbd43;
-		cursor: pointer;
-		box-shadow: 0 0 8px rgba(255, 207, 89, 0.5);
-	}
-
-	.tile.reachable:hover {
-		background: #ffd36d;
-		transform: scale(0.96);
-	}
-
-	.tile.rat-tile {
-		background: #efbce5;
-		border-color: #e985dc;
-	}
-
-	.tile.key-tile {
-		background: #ffe5a1;
-	}
-
-	.rat-sprite {
-		width: 65%;
-		height: 65%;
-		object-fit: contain;
-		pointer-events: none;
-		transform: scale(1.7);
-	}
-
-	.key-sprite {
-		width: 55%;
-		height: 55%;
-		object-fit: contain;
-		pointer-events: none;
-		transform: scale(1.7);
-	}
-
-	/* Dice sits beside the board */
-	.dice-section {
-		flex: 0 0 220px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		margin-top: 0;
-		padding-bottom: 0;
-	}
-
-	.dice-section h2 {
-		margin-bottom: 5px;
-	}
-
-	.dice-section p {
 		font-size: 13px;
 	}
 
-	.dice {
-		width: 100px;
-		height: 100px;
-		margin: 15px 0;
-		filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.2));
-	}
-
-	.dice.rolling {
-		animation: diceRoll 0.7s ease-in-out;
-	}
-
-	@keyframes diceRoll {
-		0% {
-			transform: rotate(0deg) translateY(0);
-		}
-		25% {
-			transform: rotate(90deg) translateY(-15px);
-		}
-		50% {
-			transform: rotate(180deg) translateY(0);
-		}
-		75% {
-			transform: rotate(270deg) translateY(-15px);
-		}
-		100% {
-			transform: rotate(360deg) translateY(0);
-		}
-	}
-
-	.roll-button {
-		width: 220px;
-		padding: 15px;
-		border: 2px solid #e985dc;
-		border-radius: 10px;
-		background: #ffcf59;
-		color: #3b0936;
-		font-size: 16px;
+	.status-message {
+		width: min(100%, 600px);
+		min-height: 34px;
+		margin-bottom: 12px;
+		padding: 8px;
+		border-radius: 8px;
+		background: #572052;
+		border: 1px solid #805080;
+		text-align: center;
+		font-size: 13px;
 		font-weight: bold;
-		cursor: pointer;
 	}
 
-	.roll-button:hover:not(:disabled) {
-		background: #ffe39a;
+	.room-wrapper {
+		width: 100%;
+		max-width: 1000px;
+		display: flex;
+		justify-content: center;
 	}
 
-	.roll-button:disabled {
-		opacity: 0.65;
-		cursor: not-allowed;
+	.game-room {
+		position: relative;
+		width: 100%;
+		aspect-ratio: 3 / 2;
+		overflow: hidden;
+		background: #d7c58c;
+		border: 4px solid #a8753f;
+		border-radius: 8px;
 	}
 
-	.success-message {
-		color: #ffcf59;
-		font-weight: bold;
-		font-size: 16px;
+	.floor-image {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: fill;
+		z-index: 1;
+		pointer-events: none;
 	}
 
-	/* Stack the dice below the board on smaller screens */
-	@media (max-width: 650px) {
+	.counters-image {
+		position: absolute;
+		top: 20%;
+		left: 0;
+		width: 100%;
+		height: 23%;
+		object-fit: fill;
+		z-index: 2;
+		pointer-events: none;
+	}
+
+	.fridge-image {
+		position: absolute;
+		top: 5%;
+		left: 20.5%;
+		width: 15%;
+		height: 38%;
+		object-fit: contain;
+		z-index: 3;
+		pointer-events: none;
+	}
+
+	.lock-image {
+		position: absolute;
+		left: 25.5%;
+		top: 25%;
+		width: 5%;
+		height: 10%;
+		object-fit: contain;
+		z-index: 4;
+		pointer-events: none;
+	}
+
+	.key-image {
+		position: absolute;
+		left: 65%;
+		top: 75%;
+		width: 6%;
+		height: 10%;
+		object-fit: contain;
+		transform: translate(-50%, -50%);
+		z-index: 4;
+		pointer-events: none;
+	}
+
+	.rat-sprite {
+		position: absolute;
+		width: 11%;
+		height: 24%;
+		object-fit: contain;
+		transform: translate(-50%, -50%);
+		z-index: 5;
+		pointer-events: none;
+	}
+
+	.movement-hint {
+		text-align: center;
+		font-size: 14px;
+		margin-top: 18px;
+		color: #fff2d7;
+	}
+
+	@media (max-width: 600px) {
 		.game-page {
-			padding: 15px 12px;
+			padding: 12px;
 		}
 
-		.game-layout {
-			flex-direction: column;
-			gap: 20px;
+		header h1 {
+			font-size: 24px;
 		}
 
-		.board-area {
-			width: 100%;
-			flex: none;
+		.quit-button {
+			position: static;
+			display: inline-block;
+			margin-bottom: 12px;
 		}
 
-		.board {
-			gap: 4px;
-			padding: 7px;
+		.game-information {
+			gap: 7px;
 		}
 
-		.dice-section {
-			flex: none;
-			margin-top: 10px;
-			padding-bottom: 20px;
+		.info-box {
+			padding: 9px 5px;
 		}
 
-		.info-bar {
-			gap: 8px;
+		.info-box strong {
+			font-size: 10px;
+		}
+
+		.status-message {
+			font-size: 11px;
+		}
+
+		.game-room {
+			border-width: 2px;
 		}
 	}
 </style>

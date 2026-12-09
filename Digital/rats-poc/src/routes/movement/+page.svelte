@@ -3,18 +3,23 @@
 	import { onMount } from 'svelte';
 
 	type Direction = 'FRONT' | 'BACK' | 'LEFT' | 'RIGHT';
+	type Room = 'wooden' | 'kitchen';
 
 	let gameRoom: HTMLDivElement;
+
+	let currentRoom = $state<Room>('wooden');
+
 	let ratX = $state(50);
-	let ratY = $state(70);
+	let ratY = $state(85);
 	let direction = $state<Direction>('FRONT');
 
 	let hasKey = $state(false);
 	let fridgeUnlocked = $state(false);
-	let message = $state('Find the key to unlock the fridge!');
 
-	// Position of the key on the floor
-	const keyX = 65;
+	let message = $state('Find the hidden key before heading to the kitchen!');
+
+	// Key position in the wooden room
+	const keyX = 30;
 	const keyY = 75;
 
 	const speed = 230;
@@ -68,12 +73,14 @@
 			let dx = 0;
 			let dy = 0;
 
+			// WASD and arrow key movement
 			if (keys.has('w') || keys.has('arrowup')) dy -= 1;
 			if (keys.has('s') || keys.has('arrowdown')) dy += 1;
 			if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
 			if (keys.has('d') || keys.has('arrowright')) dx += 1;
 
 			if (dx !== 0 || dy !== 0) {
+				// Keep diagonal movement at the same speed
 				const length = Math.sqrt(dx * dx + dy * dy);
 				dx /= length;
 				dy /= length;
@@ -84,9 +91,10 @@
 				let nextX = currentX + dx * speed * delta;
 				let nextY = currentY + dy * speed * delta;
 
-				const marginX = roomWidth * 0.06;
-				const marginY = roomHeight * 0.10;
+				const marginX = roomWidth * 0.035;
+				const marginY = roomHeight * 0.07;
 
+				// Keep the Rat inside the room
 				nextX = Math.max(
 					marginX,
 					Math.min(roomWidth - marginX, nextX)
@@ -97,21 +105,32 @@
 					Math.min(roomHeight - marginY, nextY)
 				);
 
-				// Prevent walking into the back counters
-				const counterBlocked = nextY < roomHeight * 0.25;
+				let blocked = false;
 
-				// Prevent walking through the fridge
-				const fridgeBlocked =
-    				nextX > roomWidth * 0.22 &&
-    				nextX < roomWidth * 0.37 &&
-    				nextY > roomHeight * 0.12 &&
-    				nextY < roomHeight * 0.40;
+				// Kitchen obstacles
+				if (currentRoom === 'kitchen') {
+					// Prevent walking into the back counters
+					const counterBlocked =
+						nextY < roomHeight * 0.25;
 
-				if (!counterBlocked && !fridgeBlocked) {
+					// Prevent walking through the fridge
+					const fridgeBlocked =
+						nextX > roomWidth * 0.22 &&
+						nextX < roomWidth * 0.37 &&
+						nextY > roomHeight * 0.12 &&
+						nextY < roomHeight * 0.40;
+
+					if (counterBlocked || fridgeBlocked) {
+						blocked = true;
+					}
+				}
+
+				if (!blocked) {
 					ratX = (nextX / roomWidth) * 100;
 					ratY = (nextY / roomHeight) * 100;
 				}
 
+				// Update the Rat's direction
 				if (Math.abs(dx) > Math.abs(dy)) {
 					direction = dx < 0 ? 'LEFT' : 'RIGHT';
 				} else if (dy < 0) {
@@ -121,27 +140,65 @@
 				}
 			}
 
-			// Check whether the Rat has reached the key
-			const keyDistance = Math.sqrt(
-				Math.pow(ratX - keyX, 2) +
-				Math.pow(ratY - keyY, 2)
-			);
+			// Collect the key in the wooden room
+			if (currentRoom === 'wooden' && !hasKey) {
+				const keyDistance = Math.sqrt(
+					Math.pow(ratX - keyX, 2) +
+					Math.pow(ratY - keyY, 2)
+				);
 
-			if (!hasKey && keyDistance < 6) {
-				hasKey = true;
-				message = 'You found the key! Now unlock the fridge!';
+				if (keyDistance < 6) {
+					hasKey = true;
+					message = 'You found the key! Head through the doorway to the kitchen!';
+				}
 			}
 
-			// Check whether the Rat has reached the fridge
-			const nearFridge =
-    			ratX > 22 &&
-    			ratX < 37 &&
-    			ratY > 48 &&
-    			ratY < 49;
+			// Move from the wooden room into the kitchen
+			// The doorway is on the right-hand side
+			if (
+				currentRoom === 'wooden' &&
+				ratX >= 96 &&
+				ratY > 48 &&
+				ratY < 72
+			) {
+				currentRoom = 'kitchen';
+				ratX = 8;
+				ratY = 60;
+				keys.clear();
 
-			if (hasKey && !fridgeUnlocked && nearFridge) {
-				fridgeUnlocked = true;
-				message = 'The fridge is unlocked! You did it!';
+				message = hasKey
+					? 'You made it to the kitchen! Find the fridge!'
+					: 'Explore the kitchen and remember to find the key!';
+			}
+
+			// Move from the kitchen back into the wooden room
+
+			if (
+				currentRoom === 'kitchen' &&
+				ratX <= 4 &&
+				ratY > 48 &&
+				ratY < 72
+			) {
+				currentRoom = 'wooden';
+				ratX = 92;
+				ratY = 60;
+				keys.clear();
+
+				message = 'You are back in the wooden room!';
+			}
+
+			// Unlock the fridge when the Rat approaches it with the key
+			if (currentRoom === 'kitchen' && hasKey && !fridgeUnlocked) {
+				const nearFridge =
+					ratX > 22 &&
+					ratX < 37 &&
+					ratY > 42 &&
+					ratY < 51;
+
+				if (nearFridge) {
+					fridgeUnlocked = true;
+					message = 'The fridge is unlocked! You did it!';
+				}
 			}
 
 			animationFrame = requestAnimationFrame(moveRat);
@@ -169,7 +226,7 @@
 	<header>
 		<a href="/" class="quit-button">QUIT</a>
 		<h1>OH, RATS!</h1>
-		<p>EXPLORE THE KITCHEN</p>
+		<p>{currentRoom === 'wooden' ? 'EXPLORE THE HOUSE' : 'EXPLORE THE KITCHEN'}</p>
 	</header>
 
 	<section class="game-information">
@@ -190,38 +247,51 @@
 
 	<div class="room-wrapper">
 		<div class="game-room" bind:this={gameRoom}>
-			<img
-				src="/images/KITCHEN_FLOOR.png"
-				alt=""
-				class="floor-image"
-			/>
 
-			<img
-				src="/images/COUNTERS_TOP.png"
-				alt="Kitchen counters"
-				class="counters-image"
-			/>
-
-			<img
-				src="/images/FRIDGE.png"
-				alt="Kitchen fridge"
-				class="fridge-image"
-			/>
-
-			{#if !fridgeUnlocked}
+			{#if currentRoom === 'wooden'}
+			
 				<img
-					src="/images/LOCK.png"
-					alt="Locked fridge"
-					class="lock-image"
+					src="/images/ROOM_2.png"
+					alt="Wooden room"
+					class="floor-image"
 				/>
-			{/if}
 
-			{#if !hasKey}
+		
+				{#if !hasKey}
+					<img
+						src="/images/KEY_TESTER.png"
+						alt="Key to collect"
+						class="key-image"
+					/>
+				{/if}
+
+			{:else}
+				
 				<img
-					src="/images/KEY_TESTER.png"
-					alt="Key to collect"
-					class="key-image"
+					src="/images/KITCHEN_FLOOR.png"
+					alt="Kitchen"
+					class="floor-image"
 				/>
+
+				<img
+					src="/images/COUNTERS_TOP.png"
+					alt="Kitchen counters"
+					class="counters-image"
+				/>
+
+				<img
+					src="/images/FRIDGE.png"
+					alt="Kitchen fridge"
+					class="fridge-image"
+				/>
+
+				{#if !fridgeUnlocked}
+					<img
+						src="/images/LOCK.png"
+						alt="Locked fridge"
+						class="lock-image"
+					/>
+				{/if}
 			{/if}
 
 			<img
@@ -231,6 +301,7 @@
 				style:left="{ratX}%"
 				style:top="{ratY}%"
 			/>
+
 		</div>
 	</div>
 
@@ -397,7 +468,7 @@
 
 	.key-image {
 		position: absolute;
-		left: 65%;
+		left: 30%;
 		top: 75%;
 		width: 6%;
 		height: 10%;

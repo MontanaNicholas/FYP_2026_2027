@@ -9,22 +9,39 @@
 		<a href="/" class="back-button">BACK</a>
 
 		<section class="story-panel">
-		
+			<h2>ABOUT</h2>
 
-			<p>
-                Oh, RATS! is a strategic, top down 2D adventure game where one hungry little rat has its eyes on the ultimate prize: the contents of the fridge!
+			<p class="intro">
+				A hungry little Rat has one big mission..
+				get to the fridge
 			</p>
 
 			<p>
-				Set inside a house full of winding routes, hidden dangers and tempting hiding spots, you'll need to explore each room, track down the missing fridge key and find your way to the kitchen. 
-                But a big hungry cat is on patrol, and getting caught is the last thing you want. 
-                With traps to avoid, unexpected encounters and a few tricks to keep up your sleeve, every move could bring you closer to victory… or straight into trouble.
+				Explore the house, search for the missing key
+				and find your way to the kitchen. But watch out!
+				A grumpy big fat Cat is on patrol, and there are plenty
+				of surprises along the way.
 			</p>
 
+			<div class="about-divider"></div>
+
+			<h3>YOUR MISSION</h3>
 			<p>
-				Roll the dice, plan your route, and use your combat cards wisely. You'll need a bit of luck, a clever strategy and nerves of steel to make it to that fridge.
+				Find the key, avoid danger and unlock the fridge
+				to claim your prize!
 			</p>
 
+			<div class="about-divider"></div>
+
+			<h3>WATCH OUT!</h3>
+			<p>
+				Plan your moves, explore your surroundings
+				and try not to get caught by the Cat.
+			</p>
+
+			<p class="ending">
+				The fridge is waiting. Good luck!
+			</p>
 		</section>
 
 	</main>
@@ -74,25 +91,68 @@
 		top: 32%;
 		right: 5%;
 		width: 47%;
-		max-height: 57%;
-		overflow-y: auto;
-		padding: 5%;
+		height: 55%;
+		padding: 5% 4%;
 		border: 3px solid #3a123c;
 		border-radius: 15px;
 		background: #ffebc9;
 		color: #390b35;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 2%;
+		overflow: hidden;
+	}
+
+	.story-panel h2 {
+		font-size: clamp(13px, 1.5vw, 18px);
+		margin: 0 0 3%;
+		color: #71335f;
+		letter-spacing: 2px;
+	}
+
+	.story-panel h3 {
+		font-size: clamp(9px, 1vw, 12px);
+		margin: 1% 0;
+		color: #a65348;
+		letter-spacing: 1px;
 	}
 
 	.story-panel p {
-		font-size: clamp(10px, 1.15vw, 14px);
-		line-height: 1.5;
+		font-size: clamp(9px, 1.05vw, 13px);
+		line-height: 1.45;
+		margin: 1% 0;
 	}
 
+	.story-panel .intro {
+		font-weight: bold;
+	}
+
+	.about-divider {
+		width: 65%;
+		height: 2px;
+		background: #e4c69c;
+		margin: 2% auto;
+		flex-shrink: 0;
+	}
+
+	.story-panel .ending {
+		font-weight: bold;
+		color: #a65348;
+		margin-top: 3%;
+	}
 
 	@media (max-width: 500px) {
 		.story-panel {
 			border-width: 2px;
 			border-radius: 10px;
+			padding: 4% 3%;
+			gap: 1%;
+		}
+
+		.story-panel p {
+			line-height: 1.3;
 		}
 	}
 </style>
